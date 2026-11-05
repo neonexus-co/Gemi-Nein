@@ -12,12 +12,11 @@ import androidx.core.view.WindowInsetsCompat
 
 class MainActivity : AppCompatActivity() {
 
+    private var speechInput: SpeechInput? = null
+    private var speechOutput: SpeechOutput? = null
     private lateinit var statusText: TextView
     private lateinit var listenButton: ImageButton
     private lateinit var waveformView: WaveformView
-
-    private var speechInput: SpeechInput? = null
-    private var speechOutput: SpeechOutput? = null
     private lateinit var speechController: SpeechController
     private lateinit var commandHandler: CommandHandler
     private lateinit var recognizedSpeechHandler: RecognizedSpeechHandler

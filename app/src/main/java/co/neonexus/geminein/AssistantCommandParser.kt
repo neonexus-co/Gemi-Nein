@@ -83,7 +83,7 @@ object AssistantCommandParser {
                 .trim()
                 .trimEnd('.', '!', '?', ',')
             val recurrenceText = recurringAlarmMatch.groupValues[2].trim()
-            val time = parseClockTime(timeText)
+            val time = parseAlarmClockTime(timeText)
             val days = parseRecurringDays(recurrenceText)
 
             if (time != null && days != null) {
@@ -158,7 +158,7 @@ object AssistantCommandParser {
         )
 
         if (absoluteAlarmMatch != null) {
-            val time = parseClockTime(
+            val time = parseAlarmClockTime(
                 absoluteAlarmMatch.groupValues[1] +
                         (absoluteAlarmMatch.groupValues[2].takeIf { it.isNotEmpty() }?.let { ":$it" } ?: "") +
                         (absoluteAlarmMatch.groupValues[3].takeIf { it.isNotEmpty() }?.let { " $it" } ?: "")
@@ -191,7 +191,7 @@ object AssistantCommandParser {
             .removePrefix("for ")
             .trim()
 
-        return parseClockTime(timeText)
+        return parseAlarmClockTime(timeText)
     }
 
     private fun normalizeSpeechText(text: String): String {
@@ -231,6 +231,60 @@ object AssistantCommandParser {
         }
 
         return Pair(hour, minute)
+    }
+
+    private fun parseAlarmClockTime(text: String): Pair<Int, Int>? {
+        val timeText = text.trim()
+
+        val match = Regex(
+            """(\d{1,2})(?::(\d{2}))?\s*(am|pm)?"""
+        ).matchEntire(timeText) ?: return null
+
+        val parsedTime = parseClockTime(timeText) ?: return null
+
+        // Explicit AM/PM or an unambiguous 24-hour value.
+        if (match.groupValues[3].isNotEmpty()) {
+            return parsedTime
+        }
+
+        val hour = match.groupValues[1].toIntOrNull() ?: return null
+
+        if (hour == 0 || hour > 12) {
+            return parsedTime
+        }
+
+        val minute = parsedTime.second
+        val now = Calendar.getInstance()
+
+        val candidates = listOf(hour % 12, (hour % 12) + 12)
+            .map { candidateHour ->
+                Calendar.getInstance().apply {
+                    timeInMillis = now.timeInMillis
+                    set(Calendar.HOUR_OF_DAY, candidateHour)
+                    set(Calendar.MINUTE, minute)
+                    set(Calendar.SECOND, 0)
+                    set(Calendar.MILLISECOND, 0)
+
+                    if (!after(now)) {
+                        add(Calendar.DAY_OF_MONTH, 1)
+                    }
+                }
+            }
+
+        val nextOccurrence = candidates.minByOrNull { it.timeInMillis }
+            ?: return null
+
+        Log.d(
+            "GemiNeinParser",
+            "Ambiguous alarm time: input='$text', " +
+                    "now=${now.get(Calendar.HOUR_OF_DAY)}:${now.get(Calendar.MINUTE)}, " +
+                    "selected=${nextOccurrence.get(Calendar.HOUR_OF_DAY)}:${nextOccurrence.get(Calendar.MINUTE)}"
+        )
+
+        return Pair(
+            nextOccurrence.get(Calendar.HOUR_OF_DAY),
+            nextOccurrence.get(Calendar.MINUTE)
+        )
     }
 
     private fun parseRecurringDays(text: String): List<Int>? {
